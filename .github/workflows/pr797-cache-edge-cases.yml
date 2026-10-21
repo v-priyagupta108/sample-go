@@ -1,0 +1,166 @@
+name: PR 797 - cache path edge cases
+
+# Tests actions/setup-go#797 from the author's branch with non-default cache layouts.
+# Overlapping/aliased GOMODCACHE and GOCACHE paths take the sequential restore path
+# (canRestoreCachesInParallel() == false); separate custom paths stay parallel.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/pr797-*.yml'
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  SALT: ${{ github.run_id }}-${{ github.run_attempt }}
+  GO_VERSION: 1.26.9
+
+jobs:
+  # layouts:
+  #   custom  - separate non-default dirs           -> parallel restore
+  #   nested  - GOCACHE inside GOMODCACHE           -> sequential restore
+  #   symlink - GOCACHE reaches GOMODCACHE via link -> sequential restore
+  #   case    - GOCACHE inside GOMODCACHE only on case-insensitive FS -> sequential restore
+  layout-cold:
+    name: cold ${{ matrix.layout }} (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix: &layouts
+        include:
+          - { os: ubuntu-latest, layout: custom }
+          - { os: windows-latest, layout: custom }
+          - { os: ubuntu-latest, layout: nested }
+          - { os: macos-latest, layout: nested }
+          - { os: windows-latest, layout: nested }
+          - { os: ubuntu-latest, layout: symlink }
+          - { os: macos-latest, layout: symlink }
+          - { os: macos-latest, layout: case }
+          - { os: windows-latest, layout: case }
+    runs-on: ${{ matrix.os }}
+    env:
+      LAYOUT: ${{ matrix.layout }}
+    steps:
+      - uses: actions/checkout@v6
+      - run: echo "// salt paths-$LAYOUT-$SALT" >> go.mod
+      - &configure-layout
+        name: Configure cache layout
+        run: |
+          base="$RUNNER_TEMP/pr797"
+          native() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else echo "$1"; fi; }
+          case "$LAYOUT" in
+            custom)  mod="$base/custom/mod";  build="$base/custom/build" ;;
+            nested)  mod="$base/nested/mod";  build="$base/nested/mod/zz-gocache" ;;
+            symlink) mkdir -p "$base/real/mod"; ln -sfn "$base/real/mod" "$base/alias"
+                     mod="$base/real/mod";    build="$base/alias/zz-gocache" ;;
+            case)    mod="$base/Case/mod";    build="$base/case/mod/zz-gocache" ;;
+          esac
+          echo "GOMODCACHE=$(native "$mod")" | tee -a "$GITHUB_ENV"
+          echo "GOCACHE=$(native "$build")" | tee -a "$GITHUB_ENV"
+      - uses: actions/setup-go@feat/split-go-caches
+        id: setup
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: Assert cold cache and custom paths are used
+        run: |
+          echo "cache-hit=${{ steps.setup.outputs.cache-hit }}"
+          echo "go env: GOMODCACHE=$(go env GOMODCACHE) GOCACHE=$(go env GOCACHE)"
+          [ "$(go env GOMODCACHE)" = "$GOMODCACHE" ]
+          [ "$(go env GOCACHE)" = "$GOCACHE" ]
+          [ "${{ steps.setup.outputs.cache-hit }}" = "false" ]
+          ! GOPROXY=off go mod download 2>/dev/null
+      - run: go build ./...
+      # Post step should save both setup-go-modules-* and setup-go-build-*
+
+  layout-warm:
+    name: warm ${{ matrix.layout }} (${{ matrix.os }})
+    needs: layout-cold
+    strategy:
+      fail-fast: false
+      matrix: *layouts
+    runs-on: ${{ matrix.os }}
+    env:
+      LAYOUT: ${{ matrix.layout }}
+    steps:
+      - uses: actions/checkout@v6
+      - run: echo "// salt paths-$LAYOUT-$SALT" >> go.mod
+      - *configure-layout
+      - uses: actions/setup-go@feat/split-go-caches
+        id: setup
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: Assert both entries restored into the custom paths
+        run: |
+          echo "cache-hit=${{ steps.setup.outputs.cache-hit }}"
+          [ "${{ steps.setup.outputs.cache-hit }}" = "true" ]
+          if [ "$LAYOUT" = symlink ]; then [ -L "$RUNNER_TEMP/pr797/alias" ]; fi
+          gocache="$(go env GOCACHE)"
+          command -v cygpath >/dev/null 2>&1 && gocache="$(cygpath -u "$gocache")"
+          echo "files in GOCACHE: $(find "$gocache" -type f | wc -l)"
+          [ "$(find "$gocache" -type f | wc -l)" -gt 0 ]
+      - name: Offline build from restored modules
+        run: GOPROXY=off go build ./...
+
+  # go-version-file: Go version (toolchain go1.24.2) comes from go.mod
+  version-file-cold:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: echo "// salt versionfile-$SALT" >> go.mod
+      - uses: actions/setup-go@feat/split-go-caches
+        id: setup
+        with:
+          go-version-file: go.mod
+      - run: |
+          go version
+          [ "${{ steps.setup.outputs.cache-hit }}" = "false" ]
+      - run: go build ./...
+
+  version-file-warm:
+    needs: version-file-cold
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: echo "// salt versionfile-$SALT" >> go.mod
+      - uses: actions/setup-go@feat/split-go-caches
+        id: setup
+        with:
+          go-version-file: go.mod
+      - run: |
+          go version
+          [ "${{ steps.setup.outputs.cache-hit }}" = "true" ]
+          GOPROXY=off go build ./...
+
+  # Glob pattern in cache-dependency-path (matches go.mod and go.sum)
+  glob-dep-path-cold:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: echo "// salt glob-$SALT" >> go.mod
+      - uses: actions/setup-go@feat/split-go-caches
+        id: setup
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: '**/go.*'
+      - run: '[ "${{ steps.setup.outputs.cache-hit }}" = "false" ]'
+      - run: go build ./...
+
+  glob-dep-path-warm:
+    needs: glob-dep-path-cold
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: echo "// salt glob-$SALT" >> go.mod
+      - uses: actions/setup-go@feat/split-go-caches
+        id: setup
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: '**/go.*'
+      - run: |
+          [ "${{ steps.setup.outputs.cache-hit }}" = "true" ]
+          GOPROXY=off go build ./...

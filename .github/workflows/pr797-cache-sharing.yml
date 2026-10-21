@@ -18,6 +18,8 @@ defaults:
 
 env:
   SALT: ${{ github.run_id }}-${{ github.run_attempt }}
+  # Pin the exact patch: build keys include the resolved Go version, and runner images may preinstall different patches.
+  GO_VERSION: 1.26.9
 
 jobs:
   # 1) Go version change: modules hit, build miss -> cache-hit=false, only build is saved
@@ -50,7 +52,7 @@ jobs:
       - uses: actions/setup-go@feat/split-go-caches
         id: setup
         with:
-          go-version: '1.26'
+          go-version: ${{ env.GO_VERSION }}
       - name: Expect modules hit / build miss
         run: |
           echo "cache-hit=${{ steps.setup.outputs.cache-hit }}"
@@ -72,7 +74,7 @@ jobs:
       - uses: actions/setup-go@feat/split-go-caches
         id: setup
         with:
-          go-version: '1.26'
+          go-version: ${{ env.GO_VERSION }}
       - run: |
           [ "${{ steps.setup.outputs.cache-hit }}" = "true" ]
           GOPROXY=off go build ./...
@@ -93,7 +95,7 @@ jobs:
       - run: echo "// salt arch-$SALT" >> go.mod
       - uses: actions/setup-go@feat/split-go-caches
         with:
-          go-version: '1.26'
+          go-version: ${{ env.GO_VERSION }}
       - run: go build ./...
 
   arch-reuse:
@@ -113,7 +115,7 @@ jobs:
       - uses: actions/setup-go@feat/split-go-caches
         id: setup
         with:
-          go-version: '1.26'
+          go-version: ${{ env.GO_VERSION }}
       - name: Expect modules hit / build miss
         run: |
           echo "cache-hit=${{ steps.setup.outputs.cache-hit }}"
@@ -128,7 +130,7 @@ jobs:
       - run: echo "// salt image-$SALT" >> go.mod
       - uses: actions/setup-go@feat/split-go-caches
         with:
-          go-version: '1.26'
+          go-version: ${{ env.GO_VERSION }}
       - run: go build ./...
 
   image-reuse:
@@ -140,7 +142,7 @@ jobs:
       - uses: actions/setup-go@feat/split-go-caches
         id: setup
         with:
-          go-version: '1.26'
+          go-version: ${{ env.GO_VERSION }}
       - run: |
           [ "${{ steps.setup.outputs.cache-hit }}" = "false" ]
           GOPROXY=off go build ./...
@@ -153,7 +155,7 @@ jobs:
       - run: echo "// salt os-$SALT" >> go.mod
       - uses: actions/setup-go@feat/split-go-caches
         with:
-          go-version: '1.26'
+          go-version: ${{ env.GO_VERSION }}
       - run: go build ./...
 
   os-isolated:
@@ -170,7 +172,7 @@ jobs:
       - uses: actions/setup-go@feat/split-go-caches
         id: setup
         with:
-          go-version: '1.26'
+          go-version: ${{ env.GO_VERSION }}
       - name: Expect modules miss
         run: |
           [ "${{ steps.setup.outputs.cache-hit }}" = "false" ]
@@ -184,7 +186,7 @@ jobs:
       - run: echo "// salt legacy-$SALT" >> go.mod
       - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6.4.0 (combined cache)
         with:
-          go-version: '1.26'
+          go-version: ${{ env.GO_VERSION }}
       - run: go build ./...
 
   legacy-not-restored:
@@ -196,7 +198,7 @@ jobs:
       - uses: actions/setup-go@feat/split-go-caches
         id: setup
         with:
-          go-version: '1.26'
+          go-version: ${{ env.GO_VERSION }}
       - run: |
           [ "${{ steps.setup.outputs.cache-hit }}" = "false" ]
           ! GOPROXY=off go mod download 2>/dev/null
@@ -214,7 +216,7 @@ jobs:
       - run: echo "// salt manual-$SALT" >> go.mod
       - uses: actions/setup-go@feat/split-go-caches
         with:
-          go-version: '1.26'
+          go-version: ${{ env.GO_VERSION }}
       - run: go build ./...
 
   manual-restore:
@@ -231,7 +233,7 @@ jobs:
       - uses: actions/setup-go@feat/split-go-caches
         id: setup-go
         with:
-          go-version: '1.26'
+          go-version: ${{ env.GO_VERSION }}
           cache: false
       - name: Compute cache variables (as in docs/advanced-usage.md)
         run: |

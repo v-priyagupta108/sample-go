@@ -1,0 +1,56 @@
+name: PR 785 - 7. No version to change (option on)
+
+# go-version-file-latest-patch: true when there is no version to work with.
+# Expected: no failure, same result as with the option off (the runner's preinstalled Go).
+
+on:
+  workflow_dispatch:
+  push:
+    
+permissions:
+  contents: read
+
+jobs:
+  no-version-file-input:
+    name: option on without go-version-file -> no effect, no failure
+    runs-on: ubuntu-latest
+    steps:
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: off
+        with:
+          cache: false
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: on
+        with:
+          go-version-file-latest-patch: true
+          cache: false
+      - name: Check both runs report the same preinstalled Go
+        run: |
+          go version
+          echo "off=${{ steps.off.outputs.go-version }} on=${{ steps.on.outputs.go-version }}"
+          [ -n "${{ steps.on.outputs.go-version }}" ]
+          [ "${{ steps.off.outputs.go-version }}" = "${{ steps.on.outputs.go-version }}" ]
+
+  empty-version-file:
+    name: empty .go-version -> same result as option off
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: ': > .go-version'
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: off
+        with:
+          go-version-file: .go-version
+          cache: false
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: on
+        with:
+          go-version-file: .go-version
+          go-version-file-latest-patch: true
+          cache: false
+      - name: Check both runs report the same Go
+        run: |
+          go version
+          echo "off=${{ steps.off.outputs.go-version }} on=${{ steps.on.outputs.go-version }}"
+          [ -n "${{ steps.on.outputs.go-version }}" ]
+          [ "${{ steps.off.outputs.go-version }}" = "${{ steps.on.outputs.go-version }}" ]

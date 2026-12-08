@@ -1,0 +1,73 @@
+name: PR 785 - 6. Non-default architectures (option on)
+
+# The newest patch is looked up per architecture.
+# go.mod 'go 1.22.0' + go-version-file-latest-patch: true -> 1.22.12 on every architecture.
+
+on:
+  workflow_dispatch:
+  push:
+    
+permissions:
+  contents: read
+
+jobs:
+  macos-x64:
+    name: macOS x64 (runner is arm64) -> installs 1.22.12
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: printf 'module test\ngo 1.22.0\n' > go.mod
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        with:
+          go-version-file: go.mod
+          go-version-file-latest-patch: true
+          architecture: x64
+          cache: false
+      - name: Check installed version is 1.22.12 for amd64
+        run: |
+          go version
+          [ "${{ steps.setup.outputs.go-version }}" = "1.22.12" ]
+          [ "$(go env GOARCH)" = "amd64" ]
+
+  windows-x86:
+    name: Windows x86 -> installs 1.22.12
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+      - run: printf 'module test\ngo 1.22.0\n' > go.mod
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        with:
+          go-version-file: go.mod
+          go-version-file-latest-patch: true
+          architecture: x86
+          cache: false
+      # The versions manifest has no win32/x86 builds, so this goes through the fallback:
+      # "could not be honored" warning (checked by the job below), then 1.22.12 from go.dev
+      - name: Check installed version is 1.22.12 for 386
+        run: |
+          go version
+          [ "${{ steps.setup.outputs.go-version }}" = "1.22.12" ]
+          [ "$(go env GOARCH)" = "386" ]
+
+  check-windows-x86-warning:
+    name: Check Windows x86 shows the fallback warning
+    needs: windows-x86
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      checks: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Read annotations of the Windows x86 job
+        run: |
+          job_id=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs" \
+            --jq '.jobs[] | select(.name == "Windows x86 -> installs 1.22.12") | .id')
+          gh api "repos/${{ github.repository }}/check-runs/$job_id/annotations" --jq '.[] | "\(.annotation_level): \(.message)"' | tee a.txt
+          grep -q "warning: go-version-file-latest-patch could not be honored" a.txt

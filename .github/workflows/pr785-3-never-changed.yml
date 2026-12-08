@@ -1,0 +1,169 @@
+name: PR 785 - 3. Versions that are never changed (option on)
+
+# go-version-file-latest-patch: true
+# Expected: these versions are installed exactly as written, never bumped to a newer patch.
+
+on:
+  workflow_dispatch:
+  push:
+    
+permissions:
+  contents: read
+
+jobs:
+  toolchain-directive-is-respected:
+    name: go.mod 'toolchain go1.22.3' -> installs 1.22.3
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: printf 'module test\ngo 1.22.0\ntoolchain go1.22.3\n' > go.mod
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        with:
+          go-version-file: go.mod
+          go-version-file-latest-patch: true
+          cache: false
+      # Log should show: "does not widen an explicit toolchain pin"
+      - name: Check installed version is 1.22.3
+        run: |
+          go version
+          [ "${{ steps.setup.outputs.go-version }}" = "1.22.3" ]
+
+  go-work-toolchain-directive-is-respected:
+    name: go.work 'toolchain go1.22.3' -> installs 1.22.3
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: printf 'go 1.22.0\ntoolchain go1.22.3\n' > go.work
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        with:
+          go-version-file: go.work
+          go-version-file-latest-patch: true
+          cache: false
+      - name: Check installed version is 1.22.3
+        run: |
+          go version
+          [ "${{ steps.setup.outputs.go-version }}" = "1.22.3" ]
+
+  v-prefixed-version:
+    name: .go-version 'v1.22.0' -> installs 1.22.0 (used as written)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: echo 'v1.22.0' > .go-version
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        with:
+          go-version-file: .go-version
+          go-version-file-latest-patch: true
+          cache: false
+      # Log should show: "Using version v1.22.0 as written"
+      - name: Check installed version is 1.22.0
+        run: |
+          go version
+          [ "${{ steps.setup.outputs.go-version }}" = "1.22.0" ]
+
+  project-go-mod-toolchain:
+    name: this project's go.mod 'toolchain go1.24.2' -> installs 1.24.2 and builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        with:
+          go-version-file: go.mod
+          go-version-file-latest-patch: true
+      - name: Check installed version is 1.24.2
+        run: |
+          go version
+          [ "${{ steps.setup.outputs.go-version }}" = "1.24.2" ]
+      - run: go build ./...
+
+  release-candidate:
+    name: go.mod 'go 1.26rc1' -> installs 1.26rc1
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: printf 'module test\ngo 1.26rc1\n' > go.mod
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        with:
+          go-version-file: go.mod
+          go-version-file-latest-patch: true
+          cache: false
+      # Log should show: "only applies to release versions"
+      - name: Check installed version is 1.26rc1
+        run: |
+          go version
+          [ "${{ steps.setup.outputs.go-version }}" = "1.26rc1" ]
+
+  go-version-file-release-candidate:
+    name: .go-version '1.26rc1' -> installs 1.26rc1
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: echo '1.26rc1' > .go-version
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        with:
+          go-version-file: .go-version
+          go-version-file-latest-patch: true
+          cache: false
+      - name: Check installed version is 1.26rc1
+        run: |
+          go version
+          [ "${{ steps.setup.outputs.go-version }}" = "1.26rc1" ]
+
+  toolchain-release-candidate:
+    name: go.mod 'toolchain go1.26rc1' -> installs 1.26rc1
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: printf 'module test\ngo 1.25.0\ntoolchain go1.26rc1\n' > go.mod
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        with:
+          go-version-file: go.mod
+          go-version-file-latest-patch: true
+          cache: false
+      - name: Check installed version is 1.26rc1
+        run: |
+          go version
+          [ "${{ steps.setup.outputs.go-version }}" = "1.26rc1" ]
+
+  version-range:
+    name: .go-version '1.22.x' (a range) -> used as written, installs a 1.22.x
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: echo '1.22.x' > .go-version
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        with:
+          go-version-file: .go-version
+          go-version-file-latest-patch: true
+          cache: false
+      # Log should show: "Using version 1.22.x as written"
+      - name: Check installed version is some 1.22.x
+        run: |
+          go version
+          [[ "${{ steps.setup.outputs.go-version }}" == 1.22.* ]]
+
+  go-version-input-wins:
+    name: go-version '1.22.0' + go.mod 'go 1.23.0' -> installs 1.22.0
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: printf 'module test\ngo 1.23.0\n' > go.mod
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        with:
+          go-version: '1.22.0'
+          go-version-file: go.mod
+          go-version-file-latest-patch: true
+          cache: false
+      - name: Check installed version is 1.22.0
+        run: |
+          go version
+          [ "${{ steps.setup.outputs.go-version }}" = "1.22.0" ]

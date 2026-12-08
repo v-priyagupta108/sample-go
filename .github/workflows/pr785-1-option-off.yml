@@ -1,0 +1,74 @@
+name: PR 785 - 1. Option off (default)
+
+# Without go-version-file-latest-patch, the version in the file is used exactly as written.
+
+on:
+  workflow_dispatch:
+  push:
+
+jobs:
+  go-mod:
+    name: go.mod 'go 1.22.0' -> 1.22.0
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: printf 'module test\ngo 1.22.0\n' > go.mod
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: test "${{ steps.setup.outputs.go-version }}" = "1.22.0"
+
+  go-work:
+    name: go.work 'go 1.22.0' -> 1.22.0
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: printf 'go 1.22.0\n' > go.work
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        with:
+          go-version-file: go.work
+          cache: false
+      - run: test "${{ steps.setup.outputs.go-version }}" = "1.22.0"
+
+  go-version-file:
+    name: .go-version '1.22.0' -> 1.22.0
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: echo '1.22.0' > .go-version
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        with:
+          go-version-file: .go-version
+          cache: false
+      - run: test "${{ steps.setup.outputs.go-version }}" = "1.22.0"
+
+  tool-versions:
+    name: .tool-versions 'golang 1.22.0' -> 1.22.0
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: echo 'golang 1.22.0' > .tool-versions
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        with:
+          go-version-file: .tool-versions
+          cache: false
+      - run: test "${{ steps.setup.outputs.go-version }}" = "1.22.0"
+
+  check-latest-only:
+    name: check-latest true alone -> still 1.22.0
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: printf 'module test\ngo 1.22.0\n' > go.mod
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache: false
+      - run: test "${{ steps.setup.outputs.go-version }}" = "1.22.0"

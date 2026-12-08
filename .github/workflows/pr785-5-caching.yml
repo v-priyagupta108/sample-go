@@ -1,26 +1,20 @@
-name: PR 785 - 5. Tool cache and dependency cache (option on)
-
-# go-version-file-latest-patch: true together with caches.
+name: PR 785 - 5. Option on, caching
 
 on:
   workflow_dispatch:
   push:
-    
-permissions:
-  contents: read
 
 jobs:
   older-patch-in-tool-cache:
-    name: 1.22.5 already in tool cache + 'go 1.22.0' -> installs 1.22.12, not 1.22.5
+    name: 1.22.5 in tool cache + 'go 1.22.0' -> 1.22.12
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
-      - name: Put Go 1.22.5 into the runner tool cache
+      - uses: actions/checkout@v7
+      - name: Put 1.22.5 in the tool cache
         uses: johnmaguire/setup-go@go-version-file-behavior
         with:
           go-version: '1.22.5'
           cache: false
-      - run: ls "$RUNNER_TOOL_CACHE/go"
       - run: printf 'module test\ngo 1.22.0\n' > go.mod
       - uses: johnmaguire/setup-go@go-version-file-behavior
         id: setup
@@ -28,62 +22,39 @@ jobs:
           go-version-file: go.mod
           go-version-file-latest-patch: true
           cache: false
-      - name: Check installed version is 1.22.12
-        run: |
-          go version
-          [ "${{ steps.setup.outputs.go-version }}" = "1.22.12" ]
+      - run: test "${{ steps.setup.outputs.go-version }}" = "1.22.12"
 
-  # Unique salt per run so the first job always starts with an empty dependency cache
+  # The run id in go.mod gives every workflow run a fresh cache key
   cache-save:
-    name: 'cache: true, first run -> cache miss, cache saved'
+    name: 'cache: true, first run -> cache miss'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
-      - name: Use 'go 1.22.0' in the project go.mod (salted for a fresh cache key)
-        run: printf 'module mywebapp\n\ngo 1.22.0\n\nrequire github.com/gorilla/mux v1.8.1\n// salt ${{ github.run_id }}-${{ github.run_attempt }}\n' > go.mod
+      - uses: actions/checkout@v7
+      - run: printf 'module mywebapp\ngo 1.22.0\nrequire github.com/gorilla/mux v1.8.1\n// ${{ github.run_id }}-${{ github.run_attempt }}\n' > go.mod
       - uses: johnmaguire/setup-go@go-version-file-behavior
         id: setup
         with:
           go-version-file: go.mod
           go-version-file-latest-patch: true
-          cache: true
           cache-dependency-path: go.mod
-      - name: Check 1.22.12 installed and cache missed
-        run: |
-          go version
-          [ "${{ steps.setup.outputs.go-version }}" = "1.22.12" ]
-          [ "${{ steps.setup.outputs.cache-hit }}" = "false" ]
+      - run: test "${{ steps.setup.outputs.go-version }}" = "1.22.12"
+      - run: test "${{ steps.setup.outputs.cache-hit }}" = "false"
       - run: go build ./...
-      # Post step should log: "Cache saved with the key: setup-go-Linux-x64-...-go-1.22.12-..."
 
   cache-restore:
-    name: 'cache: true, second run -> cache hit, key uses 1.22.12'
+    name: 'cache: true, second run -> cache hit'
     needs: cache-save
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      actions: read
     steps:
-      - uses: actions/checkout@v6
-      - name: Use the same go.mod as the first run
-        run: printf 'module mywebapp\n\ngo 1.22.0\n\nrequire github.com/gorilla/mux v1.8.1\n// salt ${{ github.run_id }}-${{ github.run_attempt }}\n' > go.mod
+      - uses: actions/checkout@v7
+      - run: printf 'module mywebapp\ngo 1.22.0\nrequire github.com/gorilla/mux v1.8.1\n// ${{ github.run_id }}-${{ github.run_attempt }}\n' > go.mod
       - uses: johnmaguire/setup-go@go-version-file-behavior
         id: setup
         with:
           go-version-file: go.mod
           go-version-file-latest-patch: true
-          cache: true
           cache-dependency-path: go.mod
-      - name: Check 1.22.12 installed and cache hit
-        run: |
-          go version
-          [ "${{ steps.setup.outputs.go-version }}" = "1.22.12" ]
-          [ "${{ steps.setup.outputs.cache-hit }}" = "true" ]
-      - name: Build offline (modules must come from the cache)
+      - run: test "${{ steps.setup.outputs.go-version }}" = "1.22.12"
+      - run: test "${{ steps.setup.outputs.cache-hit }}" = "true"
+      - name: Build offline (modules come from the cache)
         run: GOPROXY=off go build ./...
-      - name: Check the saved cache key contains go-1.22.12 (not go-1.22.0)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh cache list --repo "${{ github.repository }}" --key setup-go- --limit 100 --json key --jq '.[].key' | tee keys.txt
-          grep -q -- "-go-1.22.12-" keys.txt

@@ -1,0 +1,208 @@
+name: PR 785 - 2. Option on, newest patch
+
+# With go-version-file-latest-patch: true, the newest patch of the file's minor version is installed.
+# Go 1.22 is end-of-life, so its newest patch is always 1.22.12.
+
+on:
+  workflow_dispatch:
+  push:
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  go-mod-exact:
+    name: go.mod 'go 1.22.0' -> 1.22.12
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: printf 'module test\ngo 1.22.0\n' > go.mod
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        with:
+          go-version-file: go.mod
+          go-version-file-latest-patch: true
+          cache: false
+      - run: test "${{ steps.setup.outputs.go-version }}" = "1.22.12"
+
+  go-mod-minor-only:
+    name: go.mod 'go 1.22' -> 1.22.12
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: printf 'module test\ngo 1.22\n' > go.mod
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        with:
+          go-version-file: go.mod
+          go-version-file-latest-patch: true
+          cache: false
+      - run: test "${{ steps.setup.outputs.go-version }}" = "1.22.12"
+
+  go-mod-middle-patch:
+    name: go.mod 'go 1.22.5' -> 1.22.12
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: printf 'module test\ngo 1.22.5\n' > go.mod
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        with:
+          go-version-file: go.mod
+          go-version-file-latest-patch: true
+          cache: false
+      - run: test "${{ steps.setup.outputs.go-version }}" = "1.22.12"
+
+  go-mod-already-newest:
+    name: go.mod 'go 1.22.12' -> 1.22.12
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: printf 'module test\ngo 1.22.12\n' > go.mod
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        with:
+          go-version-file: go.mod
+          go-version-file-latest-patch: true
+          cache: false
+      - run: test "${{ steps.setup.outputs.go-version }}" = "1.22.12"
+
+  go-work:
+    name: go.work 'go 1.22.0' -> 1.22.12
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: printf 'go 1.22.0\n' > go.work
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        with:
+          go-version-file: go.work
+          go-version-file-latest-patch: true
+          cache: false
+      - run: test "${{ steps.setup.outputs.go-version }}" = "1.22.12"
+
+  go-version-file:
+    name: .go-version '1.22.0' -> 1.22.12
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: echo '1.22.0' > .go-version
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        with:
+          go-version-file: .go-version
+          go-version-file-latest-patch: true
+          cache: false
+      - run: test "${{ steps.setup.outputs.go-version }}" = "1.22.12"
+
+  go-version-file-go-prefix:
+    name: .go-version 'go1.22.0' -> 1.22.12
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: echo 'go1.22.0' > .go-version
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        with:
+          go-version-file: .go-version
+          go-version-file-latest-patch: true
+          cache: false
+      - run: test "${{ steps.setup.outputs.go-version }}" = "1.22.12"
+
+  tool-versions:
+    name: .tool-versions 'golang 1.22.0' -> 1.22.12
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: echo 'golang 1.22.0' > .tool-versions
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        with:
+          go-version-file: .tool-versions
+          go-version-file-latest-patch: true
+          cache: false
+      - run: test "${{ steps.setup.outputs.go-version }}" = "1.22.12"
+
+  tool-versions-with-comment:
+    name: ".tool-versions 'golang 1.22.0 # comment' -> 1.22.12"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: "echo 'golang 1.22.0 # comment' > .tool-versions"
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        with:
+          go-version-file: .tool-versions
+          go-version-file-latest-patch: true
+          cache: false
+      - run: test "${{ steps.setup.outputs.go-version }}" = "1.22.12"
+
+  check-latest-false:
+    name: check-latest false is overridden -> 1.22.12
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: printf 'module test\ngo 1.22.0\n' > go.mod
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        with:
+          go-version-file: go.mod
+          go-version-file-latest-patch: true
+          check-latest: false
+          cache: false
+      - run: test "${{ steps.setup.outputs.go-version }}" = "1.22.12"
+
+  gotoolchain-local:
+    name: GOTOOLCHAIN=local ignores 'toolchain go1.22.3' -> 1.22.12
+    runs-on: ubuntu-latest
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@v7
+      - run: printf 'module test\ngo 1.22.0\ntoolchain go1.22.3\n' > go.mod
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        with:
+          go-version-file: go.mod
+          go-version-file-latest-patch: true
+          cache: false
+      - run: test "${{ steps.setup.outputs.go-version }}" = "1.22.12"
+
+  current-minor:
+    name: go.mod 'go 1.<newest minor>.0' -> newest patch
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Get newest Go release from the versions manifest
+        id: newest
+        run: |
+          latest=$(curl -fsSL https://raw.githubusercontent.com/actions/go-versions/main/versions-manifest.json | jq -r '[.[] | select(.stable)][0].version')
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+          echo "minor=${latest%.*}" >> "$GITHUB_OUTPUT"
+      - run: printf 'module test\ngo ${{ steps.newest.outputs.minor }}.0\n' > go.mod
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        with:
+          go-version-file: go.mod
+          go-version-file-latest-patch: true
+          cache: false
+      - run: test "${{ steps.setup.outputs.go-version }}" = "${{ steps.newest.outputs.latest }}"
+
+  all-os:
+    name: go.mod 'go 1.22.0' -> 1.22.12 and build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: printf 'module mywebapp\ngo 1.22.0\nrequire github.com/gorilla/mux v1.8.1\n' > go.mod
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        with:
+          go-version-file: go.mod
+          go-version-file-latest-patch: true
+      - run: test "${{ steps.setup.outputs.go-version }}" = "1.22.12"
+      - run: go build ./...

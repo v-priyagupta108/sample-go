@@ -1,0 +1,158 @@
+name: PR 785 - 8. Custom download URL
+
+# go-download-base-url (or GO_DOWNLOAD_BASE_URL) with go-version-file-latest-patch.
+# The newest patch can't be looked up on a custom URL, so the option + a version file must fail.
+# Everything else must keep working as before.
+
+on:
+  workflow_dispatch:
+  push:
+
+env:
+  MS_GO_URL: https://aka.ms/golang/release/latest
+
+jobs:
+  # ---- Must fail: option on + version file + custom URL ----
+
+  fail-exact:
+    name: option on + go.mod 'go 1.25.0' + custom URL -> fails
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: printf 'module test\ngo 1.25.0\n' > go.mod
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        continue-on-error: true
+        with:
+          go-version-file: go.mod
+          go-version-file-latest-patch: true
+          go-download-base-url: ${{ env.MS_GO_URL }}
+          cache: false
+      - run: test "${{ steps.setup.outcome }}" = "failure"
+
+  fail-minor-only:
+    name: option on + go.mod 'go 1.25' + custom URL -> fails
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: printf 'module test\ngo 1.25\n' > go.mod
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        continue-on-error: true
+        with:
+          go-version-file: go.mod
+          go-version-file-latest-patch: true
+          go-download-base-url: ${{ env.MS_GO_URL }}
+          cache: false
+      - run: test "${{ steps.setup.outcome }}" = "failure"
+
+  fail-rc:
+    name: option on + go.mod 'go 1.26rc1' + custom URL -> fails
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: printf 'module test\ngo 1.26rc1\n' > go.mod
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        continue-on-error: true
+        with:
+          go-version-file: go.mod
+          go-version-file-latest-patch: true
+          go-download-base-url: ${{ env.MS_GO_URL }}
+          cache: false
+      - run: test "${{ steps.setup.outcome }}" = "failure"
+
+  fail-env-var:
+    name: option on + go.mod 'go 1.25.0' + GO_DOWNLOAD_BASE_URL env -> fails
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: printf 'module test\ngo 1.25.0\n' > go.mod
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        continue-on-error: true
+        env:
+          GO_DOWNLOAD_BASE_URL: ${{ env.MS_GO_URL }}
+        with:
+          go-version-file: go.mod
+          go-version-file-latest-patch: true
+          cache: false
+      - run: test "${{ steps.setup.outcome }}" = "failure"
+
+  fail-go-dev-url:
+    name: option on + go.mod 'go 1.22.0' + custom URL https://go.dev/dl -> fails
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: printf 'module test\ngo 1.22.0\n' > go.mod
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        continue-on-error: true
+        with:
+          go-version-file: go.mod
+          go-version-file-latest-patch: true
+          go-download-base-url: https://go.dev/dl
+          cache: false
+      - run: test "${{ steps.setup.outcome }}" = "failure"
+
+  # ---- Must still work ----
+
+  works-option-off:
+    name: option off + go.mod 'go 1.25.0' + custom URL -> 1.25.0
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: printf 'module test\ngo 1.25.0\n' > go.mod
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        with:
+          go-version-file: go.mod
+          go-download-base-url: ${{ env.MS_GO_URL }}
+          cache: false
+      - run: go version
+      - run: '[[ "${{ steps.setup.outputs.go-version }}" == 1.25.0* ]]'
+
+  works-option-off-go-dev-url:
+    name: option off + go.mod 'go 1.22.0' + custom URL https://go.dev/dl -> 1.22.0
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: printf 'module test\ngo 1.22.0\n' > go.mod
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        with:
+          go-version-file: go.mod
+          go-download-base-url: https://go.dev/dl
+          cache: false
+      - run: test "${{ steps.setup.outputs.go-version }}" = "1.22.0"
+
+  works-go-version-input:
+    name: option on + go-version '1.25.0' (no file) + custom URL -> 1.25.0
+    runs-on: ubuntu-latest
+    steps:
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        with:
+          go-version: '1.25.0'
+          go-version-file-latest-patch: true
+          go-download-base-url: ${{ env.MS_GO_URL }}
+          cache: false
+      - run: go version
+      - run: '[[ "${{ steps.setup.outputs.go-version }}" == 1.25.0* ]]'
+
+  works-go-version-input-and-file:
+    name: option on + go-version '1.25.0' + go.mod 'go 1.24.0' + custom URL -> 1.25.0
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: printf 'module test\ngo 1.24.0\n' > go.mod
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        with:
+          go-version: '1.25.0'
+          go-version-file: go.mod
+          go-version-file-latest-patch: true
+          go-download-base-url: ${{ env.MS_GO_URL }}
+          cache: false
+      - run: go version
+      - run: '[[ "${{ steps.setup.outputs.go-version }}" == 1.25.0* ]]'

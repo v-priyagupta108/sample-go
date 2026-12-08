@@ -1,0 +1,52 @@
+name: PR 785 - 4. Option on, errors and fallback
+
+on:
+  workflow_dispatch:
+  push:
+
+jobs:
+  invalid-value:
+    name: go-version-file-latest-patch 'yes' -> fails
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        continue-on-error: true
+        with:
+          go-version-file: go.mod
+          go-version-file-latest-patch: 'yes'
+          cache: false
+      - run: test "${{ steps.setup.outcome }}" = "failure"
+
+  nonexistent-patch:
+    name: go.mod 'go 1.22.99' (does not exist) -> fails
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: printf 'module test\ngo 1.22.99\n' > go.mod
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        continue-on-error: true
+        with:
+          go-version-file: go.mod
+          go-version-file-latest-patch: true
+          cache: false
+      - run: test "${{ steps.setup.outcome }}" = "failure"
+
+  manifest-unreachable:
+    name: versions manifest blocked -> warning, still some 1.22.x
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: printf 'module test\ngo 1.22.0\n' > go.mod
+      - name: Block the versions manifest
+        run: echo '0.0.0.0 api.github.com raw.githubusercontent.com' | sudo tee -a /etc/hosts
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        with:
+          go-version-file: go.mod
+          go-version-file-latest-patch: true
+          cache: false
+      # Look for the "could not be honored" warning in this job's annotations
+      - run: '[[ "${{ steps.setup.outputs.go-version }}" == 1.22.* ]]'

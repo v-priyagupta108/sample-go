@@ -5,6 +5,7 @@ name: PR 785 - 1. Option off (default)
 on:
   workflow_dispatch:
   push:
+  
 
 jobs:
   go-mod:

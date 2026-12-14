@@ -35,7 +35,7 @@ jobs:
       - run: test "${{ steps.setup.outcome }}" = "failure"
 
   manifest-unreachable:
-    name: versions manifest blocked -> warning, still some 1.22.x
+    name: versions manifest blocked, nothing cached -> 1.22.12 from go.dev, no warning
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -48,5 +48,27 @@ jobs:
           go-version-file: go.mod
           go-version-file-latest-patch: true
           cache: false
-      # Look for the "could not be honored" warning in this job's annotations
-      - run: '[[ "${{ steps.setup.outputs.go-version }}" == 1.22.* ]]'
+      # This job's annotations should have NO "could not be honored" warning
+      - run: test "${{ steps.setup.outputs.go-version }}" = "1.22.12"
+
+  manifest-unreachable-older-patch-cached:
+    name: versions manifest blocked, 1.22.5 cached -> 1.22.5 with warning
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Put 1.22.5 in the tool cache
+        uses: johnmaguire/setup-go@go-version-file-behavior
+        with:
+          go-version: '1.22.5'
+          cache: false
+      - run: printf 'module test\ngo 1.22.0\n' > go.mod
+      - name: Block the versions manifest
+        run: echo '0.0.0.0 api.github.com raw.githubusercontent.com' | sudo tee -a /etc/hosts
+      - uses: johnmaguire/setup-go@go-version-file-behavior
+        id: setup
+        with:
+          go-version-file: go.mod
+          go-version-file-latest-patch: true
+          cache: false
+      # This job's annotations should have the warning "... Go 1.22.5 from the runner's tool cache was used ..."
+      - run: test "${{ steps.setup.outputs.go-version }}" = "1.22.5"
